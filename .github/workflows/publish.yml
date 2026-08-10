@@ -1,0 +1,39 @@
+name: publish
+on:
+  push:
+    branches: [main]
+    paths: [Dockerfile, .github/workflows/publish.yml]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Image tag (immutable, e.g. 3.12-v2)'
+        required: true
+        default: 3.12-v1
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  IMAGE: ghcr.io/${{ github.repository_owner }}/task-python
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push
+        run: |
+          TAG="${{ github.event.inputs.tag || '3.12-v1' }}"
+          docker build -t "$IMAGE:$TAG" .
+          # Immutable tags: refuse to overwrite an existing tag.
+          if docker manifest inspect "$IMAGE:$TAG" > /dev/null 2>&1; then
+            echo "::error::Tag $TAG already exists — bump the version instead of overwriting"
+            exit 1
+          fi
+          docker push "$IMAGE:$TAG"
